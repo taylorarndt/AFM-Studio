@@ -5,8 +5,18 @@ struct AFMStudioView: View {
     let downloadManager: ModelDownloadManager
     let chatStore: ChatStore
 
+    @AppStorage("hasCompletedAFMStudioOnboarding") private var completed = false
+    @State private var fromOverview = false
+    @State private var overview = false
+
     var body: some View {
         TabView {
+            Group {
+                if (completed || fromOverview) && !overview { ExploreModelsView(fromOverview: fromOverview) }
+                else { Color.clear }
+            }
+            .tabItem { Label("Explore Models", systemImage: "magnifyingglass") }
+
             ChatWorkspaceView(registry: registry, downloadManager: downloadManager, chatStore: chatStore)
                 .tabItem {
                     Label("Chat", systemImage: "bubble.left.and.text.bubble.right")
@@ -29,7 +39,18 @@ struct AFMStudioView: View {
                 }
             #endif
         }
-        .frame(minWidth: 980, minHeight: 680)
+        .onAppear { overview = !completed }
+        .sheet(isPresented: $overview) {
+            StudioOverview {
+                fromOverview = true
+                completed = true
+                overview = false
+            }
+            .interactiveDismissDisabled()
+        }
+        #if os(macOS)
+        .frame(minWidth: 720, minHeight: 520)
+        #endif
         #if os(macOS)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {

@@ -1,0 +1,85 @@
+import Foundation
+
+nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let label: String
+    let subType: String?
+
+    var title: String { Self.bundled.first { $0.id == id }?.label ?? label }
+    var group: String {
+        switch subType {
+        case "nlp": "Words and language"
+        case "multimodal": "Multiple kinds of input"
+        case "audio": "Audio and speech"
+        case "cv": "Images and video"
+        case "tabular": "Tables and forecasts"
+        case "rl": "Learning through actions"
+        default: "Other tasks"
+        }
+    }
+
+    static let decision = Self(id: "decision-model", label: "Decision models", subType: nil)
+    static let bundled: [Self] = [
+        .init(id: "text-classification", label: "Sort text into categories", subType: "nlp"),
+        .init(id: "token-classification", label: "Label individual words", subType: "nlp"),
+        .init(id: "table-question-answering", label: "Ask about a table", subType: "nlp"),
+        .init(id: "question-answering", label: "Answer questions about a passage", subType: "nlp"),
+        .init(id: "zero-shot-classification", label: "Sort text using your own labels", subType: "nlp"),
+        .init(id: "translation", label: "Translate text", subType: "nlp"),
+        .init(id: "summarization", label: "Summarize a passage", subType: "nlp"),
+        .init(id: "feature-extraction", label: "Find patterns in text", subType: "nlp"),
+        .init(id: "text-generation", label: "Writing and chat", subType: "nlp"),
+        .init(id: "fill-mask", label: "Fill in missing words", subType: "nlp"),
+        .init(id: "sentence-similarity", label: "Compare sentence meanings", subType: "nlp"),
+        .init(id: "text-to-speech", label: "Read text aloud", subType: "audio"),
+        .init(id: "text-to-audio", label: "Create audio from text", subType: "audio"),
+        .init(id: "automatic-speech-recognition", label: "Transcribe speech", subType: "audio"),
+        .init(id: "audio-to-audio", label: "Transform audio", subType: "audio"),
+        .init(id: "audio-classification", label: "Recognize sounds", subType: "audio"),
+        .init(id: "audio-text-to-text", label: "Ask about a recording", subType: "multimodal"),
+        .init(id: "voice-activity-detection", label: "Detect speech", subType: "audio"),
+        .init(id: "depth-estimation", label: "Estimate distance in images", subType: "cv"),
+        .init(id: "image-classification", label: "Identify what a picture shows", subType: "cv"),
+        .init(id: "object-detection", label: "Find objects in pictures", subType: "cv"),
+        .init(id: "image-segmentation", label: "Separate parts of a picture", subType: "cv"),
+        .init(id: "text-to-image", label: "Create images from text", subType: "cv"),
+        .init(id: "image-to-text", label: "Describe pictures", subType: "cv"),
+        .init(id: "image-to-image", label: "Edit images", subType: "cv"),
+        .init(id: "image-to-video", label: "Animate a picture", subType: "cv"),
+        .init(id: "unconditional-image-generation", label: "Generate an image without a prompt", subType: "cv"),
+        .init(id: "video-classification", label: "Identify actions in videos", subType: "cv"),
+        .init(id: "reinforcement-learning", label: "Learn actions from rewards", subType: "rl"),
+        .init(id: "robotics", label: "Guide a robot", subType: "rl"),
+        .init(id: "tabular-classification", label: "Sort rows of data", subType: "tabular"),
+        .init(id: "tabular-regression", label: "Estimate a number from data", subType: "tabular"),
+        .init(id: "text-ranking", label: "Rank passages by relevance", subType: "nlp"),
+        .init(id: "time-series-forecasting", label: "Forecast trends over time", subType: "tabular"),
+        .init(id: "text-to-video", label: "Create video from text", subType: "cv"),
+        .init(id: "image-text-to-text", label: "Ask about a picture", subType: "multimodal"),
+        .init(id: "image-text-to-image", label: "Edit images with instructions", subType: "multimodal"),
+        .init(id: "image-text-to-video", label: "Animate images with instructions", subType: "multimodal"),
+        .init(id: "visual-question-answering", label: "Answer questions about images", subType: "multimodal"),
+        .init(id: "document-question-answering", label: "Ask about a document", subType: "multimodal"),
+        .init(id: "zero-shot-image-classification", label: "Sort pictures using your own labels", subType: "cv"),
+        .init(id: "graph-ml", label: "Find patterns in connected data", subType: "other"),
+        .init(id: "mask-generation", label: "Outline regions of a picture", subType: "cv"),
+        .init(id: "zero-shot-object-detection", label: "Find objects using your own labels", subType: "cv"),
+        .init(id: "text-to-3d", label: "Create 3D objects from text", subType: "cv"),
+        .init(id: "image-to-3d", label: "Create 3D objects from pictures", subType: "cv"),
+        .init(id: "image-feature-extraction", label: "Find patterns in images", subType: "cv"),
+        .init(id: "video-text-to-text", label: "Ask about a video", subType: "multimodal"),
+        .init(id: "keypoint-detection", label: "Locate landmarks in pictures", subType: "cv"),
+        .init(id: "visual-document-retrieval", label: "Find documents by appearance", subType: "multimodal"),
+        .init(id: "any-to-any", label: "Work across text, images and sound", subType: "multimodal"),
+        .init(id: "video-to-video", label: "Transform video", subType: "cv"),
+    ]
+
+    static func catalog() async throws -> [Self] {
+        struct Taxonomy: Decodable { let pipeline_tag: [ExploreTask] }
+        let url = URL(string: "https://huggingface.co/api/models-tags-by-type")!
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let live = try JSONDecoder().decode(Taxonomy.self, from: data).pipeline_tag
+        return live.isEmpty ? bundled : live
+    }
+}

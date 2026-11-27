@@ -7,6 +7,7 @@ struct StudioSettingsView: View {
     let registry: ModelRegistry
     let downloadManager: ModelDownloadManager
 
+    @AppStorage("exploreShowsGuidance") private var guided = true
     @State private var selectedTab: StudioSettingsTab = .general
 
     private var privateCloudDescriptor: ModelDescriptor? {
@@ -85,6 +86,10 @@ struct StudioSettingsView: View {
 
     private var generalSettings: some View {
         Form {
+            Section("Explore Models") {
+                Toggle("Show beginner guidance", isOn: $guided)
+            }
+
             Section("Status") {
                 if let systemDescriptor = registry.descriptor(for: BuiltInModelID.appleSystem) {
                     SettingsStatusRow(
