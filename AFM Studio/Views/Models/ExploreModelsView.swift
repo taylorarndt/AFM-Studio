@@ -11,6 +11,7 @@ struct ExploreModelsView: View {
     @State private var taxonomy = ExploreTask.bundled
     @State private var task: ExploreTask?
     @State private var query = ""
+    @State private var metadataTag: String?
     @State private var results: ExploreResults?
     @State private var errorMessage: String?
     @State private var pageCount = 1
@@ -41,6 +42,14 @@ struct ExploreModelsView: View {
                             if let date = version.model.createdAt {
                                 Text("Published \(date.formatted(date: .abbreviated, time: .shortened))")
                             }
+                            if let tags = version.model.tags, !tags.isEmpty {
+                                DisclosureGroup("Tags for " + version.id) {
+                                    ForEach(Array(Set(tags)).sorted(), id: \.self) { tag in
+                                        Button(tag) { selectTag(tag) }
+                                            .accessibilityHint("Show models with this Hugging Face tag")
+                                    }
+                                }
+                            }
                             Link("View \(version.id) on Hugging Face", destination: URL(string: "https://huggingface.co")!.appending(path: version.id))
                         }
                     }
@@ -49,19 +58,20 @@ struct ExploreModelsView: View {
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     title("Explore Models")
-                    TextField("Search models by name or Hugging Face link", text: $query)
-                        .onChange(of: query) {
-                            task = nil
-                            pageCount = 1
-                        }
+                    TextField("Search models by name, capability, or Hugging Face link", text: Binding(get: { query }, set: {
+                        query = $0
+                        metadataTag = nil
+                        task = nil
+                        pageCount = 1
+                    }))
                         .textFieldStyle(.roundedBorder)
-                        .accessibilityLabel("Search models by name or Hugging Face link")
+                        .accessibilityLabel("Search models by name, capability, or Hugging Face link")
                     Picker("Model compatibility", selection: $compatibleOnly) {
                         Text(compatibleLabel).tag(true)
                         Text("All models").tag(false)
                     }
                     if guided {
-                        Text("Search for a model, or browse recent releases. Open a model to learn what you can do with it.")
+                        Text("Try a name or a task, such as image generation. Open a result to learn what the model can do.")
                             .foregroundStyle(.secondary)
                     }
                     if let task {
@@ -123,13 +133,13 @@ struct ExploreModelsView: View {
         .onChange(of: task) { pageCount = 1 }
         .onChange(of: selected?.id) { focus = .title }
         .task { if let live = try? await ExploreTask.catalog() { taxonomy = live } }
-        .task(id: LoadKey(query: query, retry: retry, task: task, pages: pageCount)) {
+        .task(id: LoadKey(query: query, retry: retry, task: task, metadataTag: metadataTag, pages: pageCount)) {
             loading = true
             errorMessage = nil
             do {
                 if !query.isEmpty { try await Task.sleep(for: .milliseconds(400)) }
                 let catalog = ExploreCatalog(supportsCoreAI: CoreAILanguageModelSupport.isCompiledIn)
-                let response = try await catalog.load(query, task: task?.id, pageCount: pageCount)
+                let response = try await catalog.load(query, task: task?.id, exactTag: metadataTag, pageCount: pageCount)
                 try Task.checkCancellation()
                 results = response
                 loading = false
@@ -175,28 +185,65 @@ struct ExploreModelsView: View {
     private var browseTasks: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Browse by task").font(.title2).accessibilityAddTraits(.isHeader).accessibilityHeading(.h2)
-            if let writing = taxonomy.first(where: { $0.id == "text-generation" }) {
-                Button(writing.title) { task = writing }
-            }
-            Button("Decision models") { task = .decision }
-            Button("Coding") { task = .init(id: "coding", label: "Coding", subType: nil) }
-            let groups = Dictionary(grouping: taxonomy.filter { $0.id != "text-generation" }, by: \.group)
-            ForEach(groups.keys.sorted(), id: \.self) { group in
-                DisclosureGroup(group) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach((groups[group] ?? []).sorted { $0.title < $1.title }) { item in
-                            Button(item.title) { task = item }
-                        }
-                    }.padding(.vertical, 6)
+            taskButtons([
+                ("text-generation", "Writing and chat"), ("coding", "Coding"), ("decision-model", "Decision models")
+            ])
+            taskSection("Language and tools", [
+                ("reasoning", "Reasoning"), ("tool-use", "Tool use"), ("computer-use", "Computer use"),
+                ("embeddings", "Embeddings and semantic search"), ("summarization", "Summarize text"),
+                ("translation", "Translate text")
+            ])
+            taskSection("Images and video", [
+                ("image-understanding", "Image understanding"), ("video-understanding", "Video understanding"),
+                ("text-to-image", "Image generation")
+            ])
+            taskSection("Speech", [
+                ("automatic-speech-recognition", "Transcription"), ("text-to-speech", "Text to speech")
+            ])
+            DisclosureGroup("All Hugging Face tasks") {
+                let groups = Dictionary(grouping: taxonomy, by: \.group)
+                ForEach(groups.keys.sorted(), id: \.self) { group in
+                    DisclosureGroup(group) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach((groups[group] ?? []).sorted { $0.title < $1.title }) { item in
+                                Button(item.title) { task = item }
+                            }
+                        }.padding(.vertical, 6)
+                    }
                 }
             }
+
         }
+    }
+
+    private func taskSection(_ name: String, _ items: [(String, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(name).font(.headline).accessibilityAddTraits(.isHeader).accessibilityHeading(.h3)
+            taskButtons(items)
+        }
+    }
+
+    private func taskButtons(_ items: [(String, String)]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), alignment: .leading)], alignment: .leading) {
+            ForEach(items, id: \.0) { id, title in
+                Button(title) { task = .init(id: id, label: title, subType: nil) }
+            }
+        }
+    }
+
+    private func selectTag(_ value: String) {
+        query = value
+        metadataTag = value
+        selected = nil
+        task = nil
+        pageCount = 1
     }
 
     private struct LoadKey: Hashable {
         let query: String
         let retry: Int
         let task: ExploreTask?
+        let metadataTag: String?
         let pages: Int
     }
 }

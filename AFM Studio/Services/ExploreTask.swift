@@ -18,6 +18,39 @@ nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
         }
     }
 
+    static let capabilityTags: [String: [String]] = [
+        "embeddings": ["embedding", "embeddings", "sentence-similarity"],
+        "computer-use": ["computer-use"],
+        "image-understanding": ["image-text-to-text", "visual-question-answering", "image-to-text"],
+        "video-understanding": ["video-text-to-text", "video-understanding", "video-question-answering"],
+        "reasoning": ["reasoning", "thinking"],
+        "tool-use": ["tool-use", "tool-calling", "function-calling"]
+    ]
+
+    static func capability(for input: String) -> String? {
+        var words = input.lowercased().replacingOccurrences(of: "-", with: " ")
+            .replacingOccurrences(of: "_", with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        for prefix in ["models for ", "models that "] where words.hasPrefix(prefix) {
+            words.removeFirst(prefix.count)
+        }
+        if words.hasSuffix(" models") { words.removeLast(" models".count) }
+        switch words {
+        case "writing", "chat", "writing and chat": return "text-generation"
+        case "coding", "code generation": return "coding"
+        case "decision", "decision making": return "decision-model"
+        case "reasoning", "tool use", "computer use", "image understanding", "video understanding":
+            return words.replacingOccurrences(of: " ", with: "-")
+        case "embedding", "embeddings", "semantic search", "embeddings and semantic search": return "embeddings"
+        case "image generation", "generate images", "create images": return "text-to-image"
+        case "transcribe audio", "transcription", "speech to text": return "automatic-speech-recognition"
+        case "text to speech", "read aloud": return "text-to-speech"
+        case "summarize", "summarize text", "summarization": return "summarization"
+        case "translate", "translate text", "translation": return "translation"
+        default:
+            return bundled.first { $0.title.lowercased() == words || $0.id.replacingOccurrences(of: "-", with: " ") == words }?.id
+        }
+    }
+
     static let decision = Self(id: "decision-model", label: "Decision models", subType: nil)
     static let bundled: [Self] = [
         .init(id: "text-classification", label: "Sort text into categories", subType: "nlp"),

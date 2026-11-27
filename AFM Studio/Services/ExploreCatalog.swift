@@ -45,7 +45,14 @@ nonisolated struct ExploreVersion: Identifiable, Sendable {
     let task: String
     var id: String { model.id }
     var description: String {
-        switch task {
+        let tags = Set(model.tags ?? [])
+        if tags.contains("computer-use") {
+            return "The publisher describes this model as understanding computer interfaces or suggesting actions on a screen."
+        }
+        if !tags.isDisjoint(with: ["embedding", "embeddings", "sentence-similarity"]) {
+            return "This model turns inputs into numbers you can compare to find similar items."
+        }
+        return switch task {
         case "image-text-to-text": "You can ask questions about an image or give this model text to respond to."
         case "decision-model": "You can supply a set of options and ask the model to choose among them."
         case "coding": "You can give this model a programming prompt to generate or complete code."
@@ -111,8 +118,10 @@ nonisolated struct ExploreCatalog: Sendable {
         return (String(parts[1]), parts.prefix(2).joined(separator: "/"))
     }
 
-    func load(_ input: String, task: String? = nil, pageCount: Int = 1, now: Date = .now) async throws -> ExploreResults {
-        let term = try Self.searchTerm(input)
+    func load(_ input: String, task selectedTask: String? = nil, exactTag: String? = nil, pageCount: Int = 1, now: Date = .now) async throws -> ExploreResults {
+        let searched = try Self.searchTerm(exactTag == nil ? input : "")
+        let task = selectedTask ?? (searched.repository == nil ? ExploreTask.capability(for: searched.name) : nil)
+        let term = task == nil ? searched : (name: "", repository: nil as String?)
         let cutoff = now.addingTimeInterval(-86400)
         var models = [String: HubModel]()
         var result = ExploreResults()
@@ -125,7 +134,18 @@ nonisolated struct ExploreCatalog: Sendable {
         }
         // Some publishers name the format in the repository but omit its tag.
         queries.append([URLQueryItem(name: "search", value: term.name.isEmpty ? "CoreAI" : term.name)])
-        if let task {
+        let tagFilters: [String]
+        if let exactTag { tagFilters = [exactTag] }
+        else if let task { tagFilters = ExploreTask.capabilityTags[task] ?? [] }
+        else { tagFilters = [] }
+
+        if !tagFilters.isEmpty {
+            queries = tagFilters.flatMap { tag in
+                let filter = URLQueryItem(name: "filter", value: tag)
+                // The unscoped page also finds compiled bundles without a format tag.
+                return [[filter]] + ["mlx", "coreai", "core-ai"].map { [filter, .init(name: "filter", value: $0)] }
+            }
+        } else if let task {
             if task == "decision-model" {
                 queries = ["decision-model", "decision", "base_model:LiquidAI/d1-2B", "base_model:LiquidAI/d1-Omni-2B"].map { [.init(name: "filter", value: $0)] }
                 queries.append([.init(name: "author", value: "LiquidAI"), .init(name: "search", value: "d1")])
@@ -135,12 +155,18 @@ nonisolated struct ExploreCatalog: Sendable {
             }
             else { for i in queries.indices { queries[i].append(.init(name: "pipeline_tag", value: task)) } }
         }
+        if exactTag == nil && task == nil && term.repository == nil && !term.name.isEmpty {
+            // One search field accepts both repository names and arbitrary publisher tags.
+            let exact = URLQueryItem(name: "filter", value: term.name)
+            queries.append([exact])
+            queries += ["mlx", "coreai", "core-ai"].map { [exact, .init(name: "filter", value: $0)] }
+        }
         var successful = 0
         var lastError: Error = CatalogError.request(503)
         await withTaskGroup(of: Result<Page, Error>.self) { group in
             for query in queries {
                 group.addTask {
-                    do { return .success(try await pages(query, cutoff: term.name.isEmpty && task == nil ? cutoff : nil, limit: pageCount)) }
+                    do { return .success(try await pages(query, cutoff: term.name.isEmpty && task == nil && exactTag == nil ? cutoff : nil, limit: pageCount)) }
                     catch { return .failure(error) }
                 }
             }
@@ -175,7 +201,11 @@ nonisolated struct ExploreCatalog: Sendable {
                 || decisionSources.contains(model.familyID.lowercased())
             let coding = !tags.isDisjoint(with: ["coding", "code-generation", "code", "programming"])
                 || model.familyID.lowercased().contains("coder")
-            if let task {
+            if !tagFilters.isEmpty {
+                guard tagFilters.contains(where: { wanted in
+                    tags.contains { $0.caseInsensitiveCompare(wanted) == .orderedSame }
+                }) else { continue }
+            } else if let task {
                 switch task {
                 case "decision-model": if !decision { continue }
                 case "coding": if !coding { continue }
