@@ -193,12 +193,20 @@ struct ExploreModelsView: View {
                 ("embeddings", "Embeddings and semantic search"), ("summarization", "Summarize text"),
                 ("translation", "Translate text")
             ])
+            taskSection("Documents", [
+                ("ocr", "Read text from images (OCR)"), ("document-question-answering", "Ask about a document"),
+                ("visual-document-retrieval", "Retrieve documents")
+            ])
+            taskSection("Tables and forecasts", [
+                ("table-question-answering", "Ask about a table"), ("time-series-forecasting", "Forecast trends")
+            ])
             taskSection("Images and video", [
                 ("image-understanding", "Image understanding"), ("video-understanding", "Video understanding"),
-                ("text-to-image", "Image generation")
+                ("text-to-image", "Image generation"), ("edit-images", "Edit images"), ("create-video", "Create videos")
             ])
-            taskSection("Speech", [
-                ("automatic-speech-recognition", "Transcription"), ("text-to-speech", "Text to speech")
+            taskSection("Audio and speech", [
+                ("automatic-speech-recognition", "Transcription"), ("text-to-speech", "Read text aloud"),
+                ("text-to-audio", "Create audio"), ("audio-classification", "Identify sounds")
             ])
             DisclosureGroup("All Hugging Face tasks") {
                 let groups = Dictionary(grouping: taxonomy, by: \.group)

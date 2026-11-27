@@ -46,6 +46,9 @@ nonisolated struct ExploreVersion: Identifiable, Sendable {
     var id: String { model.id }
     var description: String {
         let tags = Set(model.tags ?? [])
+        if !tags.isDisjoint(with: ExploreTask.capabilityTags["ocr"] ?? []) {
+            return "This model can recognize written text in an image, such as a scanned page."
+        }
         if tags.contains("computer-use") {
             return "The publisher describes this model as understanding computer interfaces or suggesting actions on a screen."
         }

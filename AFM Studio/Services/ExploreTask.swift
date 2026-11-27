@@ -19,6 +19,9 @@ nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
     }
 
     static let capabilityTags: [String: [String]] = [
+        "ocr": ["ocr", "optical-character-recognition", "text-recognition"],
+        "create-video": ["text-to-video", "image-to-video", "image-text-to-video"],
+        "edit-images": ["image-to-image", "image-text-to-image"],
         "embeddings": ["embedding", "embeddings", "sentence-similarity"],
         "computer-use": ["computer-use"],
         "image-understanding": ["image-text-to-text", "visual-question-answering", "image-to-text"],
@@ -42,6 +45,16 @@ nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
             return words.replacingOccurrences(of: " ", with: "-")
         case "embedding", "embeddings", "semantic search", "embeddings and semantic search": return "embeddings"
         case "image generation", "generate images", "create images": return "text-to-image"
+        case "ocr", "scan", "scan text", "scanned text", "optical character recognition",
+             "extract text from images", "read text from images", "read text from images (ocr)": return "ocr"
+        case "answer questions about a document", "document questions": return "document-question-answering"
+        case "retrieve documents", "document retrieval", "find documents": return "visual-document-retrieval"
+        case "create audio", "generate audio", "audio generation": return "text-to-audio"
+        case "identify sounds", "sound recognition": return "audio-classification"
+        case "answer questions about a table", "table questions": return "table-question-answering"
+        case "forecast trends", "forecasting": return "time-series-forecasting"
+        case "edit images", "image editing", "edit pictures": return "edit-images"
+        case "create videos", "generate video", "generate videos", "video generation": return "create-video"
         case "transcribe audio", "transcription", "speech to text": return "automatic-speech-recognition"
         case "text to speech", "read aloud": return "text-to-speech"
         case "summarize", "summarize text", "summarization": return "summarization"
