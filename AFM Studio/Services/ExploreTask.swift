@@ -5,7 +5,20 @@ nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
     let label: String
     let subType: String?
 
-    var title: String { Self.bundled.first { $0.id == id }?.label ?? label }
+    static let browseNames = [
+        "text-generation": "Write and chat", "coding": "Write code", "decision-model": "Choose between options",
+        "reasoning": "Solve a problem", "tool-use": "Use tools", "computer-use": "Use a computer",
+        "embeddings": "Find similar items", "summarization": "Summarize text", "translation": "Translate text",
+        "ocr": "Read scanned text", "document-question-answering": "Ask about a document",
+        "visual-document-retrieval": "Find documents", "table-question-answering": "Ask about a table",
+        "time-series-forecasting": "Forecast trends", "image-understanding": "Describe an image",
+        "text-to-image": "Create an image", "edit-images": "Edit an image",
+        "video-understanding": "Describe a video", "create-video": "Create a video",
+        "automatic-speech-recognition": "Transcribe speech", "text-to-speech": "Read aloud",
+        "text-to-audio": "Create audio", "audio-classification": "Identify sounds"
+    ]
+
+    var title: String { Self.browseNames[id] ?? Self.bundled.first { $0.id == id }?.label ?? label }
     var group: String {
         switch subType {
         case "nlp": "Words and language"
@@ -37,6 +50,7 @@ nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
             words.removeFirst(prefix.count)
         }
         if words.hasSuffix(" models") { words.removeLast(" models".count) }
+        if let named = browseNames.first(where: { $0.value.lowercased() == words }) { return named.key }
         switch words {
         case "writing", "chat", "writing and chat": return "text-generation"
         case "coding", "code generation": return "coding"
@@ -60,7 +74,7 @@ nonisolated struct ExploreTask: Decodable, Identifiable, Hashable, Sendable {
         case "summarize", "summarize text", "summarization": return "summarization"
         case "translate", "translate text", "translation": return "translation"
         default:
-            return bundled.first { $0.title.lowercased() == words || $0.id.replacingOccurrences(of: "-", with: " ") == words }?.id
+            return bundled.first { $0.label.lowercased() == words || $0.id.replacingOccurrences(of: "-", with: " ") == words }?.id
         }
     }
 

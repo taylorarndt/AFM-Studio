@@ -185,29 +185,15 @@ struct ExploreModelsView: View {
     private var browseTasks: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Browse by task").font(.title2).accessibilityAddTraits(.isHeader).accessibilityHeading(.h2)
-            taskButtons([
-                ("text-generation", "Writing and chat"), ("coding", "Coding"), ("decision-model", "Decision models")
-            ])
+            taskButtons(["text-generation", "coding", "decision-model"])
             taskSection("Language and tools", [
-                ("reasoning", "Reasoning"), ("tool-use", "Tool use"), ("computer-use", "Computer use"),
-                ("embeddings", "Embeddings and semantic search"), ("summarization", "Summarize text"),
-                ("translation", "Translate text")
+                "reasoning", "tool-use", "computer-use", "embeddings", "summarization", "translation"
             ])
-            taskSection("Documents", [
-                ("ocr", "Read text from images (OCR)"), ("document-question-answering", "Ask about a document"),
-                ("visual-document-retrieval", "Retrieve documents")
-            ])
-            taskSection("Tables and forecasts", [
-                ("table-question-answering", "Ask about a table"), ("time-series-forecasting", "Forecast trends")
-            ])
-            taskSection("Images and video", [
-                ("image-understanding", "Image understanding"), ("video-understanding", "Video understanding"),
-                ("text-to-image", "Image generation"), ("edit-images", "Edit images"), ("create-video", "Create videos")
-            ])
-            taskSection("Audio and speech", [
-                ("automatic-speech-recognition", "Transcription"), ("text-to-speech", "Read text aloud"),
-                ("text-to-audio", "Create audio"), ("audio-classification", "Identify sounds")
-            ])
+            taskSection("Documents", ["ocr", "document-question-answering", "visual-document-retrieval"])
+            taskSection("Data", ["table-question-answering", "time-series-forecasting"])
+            taskSection("Images", ["text-to-image", "image-understanding", "edit-images"])
+            taskSection("Video", ["video-understanding", "create-video"])
+            taskSection("Audio", ["automatic-speech-recognition", "text-to-speech", "text-to-audio", "audio-classification"])
             DisclosureGroup("All Hugging Face tasks") {
                 let groups = Dictionary(grouping: taxonomy, by: \.group)
                 ForEach(groups.keys.sorted(), id: \.self) { group in
@@ -224,16 +210,17 @@ struct ExploreModelsView: View {
         }
     }
 
-    private func taskSection(_ name: String, _ items: [(String, String)]) -> some View {
+    private func taskSection(_ name: String, _ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(name).font(.headline).accessibilityAddTraits(.isHeader).accessibilityHeading(.h3)
             taskButtons(items)
         }
     }
 
-    private func taskButtons(_ items: [(String, String)]) -> some View {
+    private func taskButtons(_ items: [String]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), alignment: .leading)], alignment: .leading) {
-            ForEach(items, id: \.0) { id, title in
+            ForEach(items, id: \.self) { id in
+                let title = ExploreTask.browseNames[id] ?? id
                 Button(title) { task = .init(id: id, label: title, subType: nil) }
             }
         }
