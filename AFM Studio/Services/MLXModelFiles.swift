@@ -12,7 +12,8 @@ nonisolated struct MLXModelFiles: Sendable {
     let architecture: String
     let quantization: String
 
-    var bytes: Int64 { files.compactMap(\.size).reduce(0, +) }
+    let resources: ModelResources
+    var bytes: Int64 { resources.download }
     var directory: URL {
         URL.applicationSupportDirectory.appending(path: "AFM Studio/MLX")
             .appending(path: repository).appending(path: revision)
@@ -20,7 +21,7 @@ nonisolated struct MLXModelFiles: Sendable {
     var installID: String { "mlx." + repository + "@" + revision }
     var installed: Bool { FileManager.default.fileExists(atPath: directory.appending(path: "config.json").path) }
 
-    static func inspect(_ model: HubModel, memory: UInt64) async throws -> Self {
+    static func inspect(_ model: HubModel) async throws -> Self {
         #if os(macOS) && arch(arm64) && canImport(MLXLLM)
         guard let revision = model.sha, revision.range(of: #"^[0-9a-fA-F]{40}$"#, options: .regularExpression) != nil,
               model.id.range(of: #"^[\w-][\w.-]*/[\w-][\w.-]*$"#, options: .regularExpression) != nil else {
@@ -91,9 +92,12 @@ nonisolated struct MLXModelFiles: Sendable {
         guard files.allSatisfy({ ($0.size ?? -1) > 0 }), files.contains(where: { isWeight($0.rfilename) }) else {
             throw unavailable("Published weight sizes are missing.")
         }
-        let plan = Self(repository: model.id, revision: revision, files: files, architecture: spec.model_type, quantization: format)
-        guard plan.bytes <= memory / 2 else { throw unavailable("The model exceeds this Mac’s memory budget.") }
-        return plan
+        guard let download = ModelResources.publishedBytes(files),
+              let weights = ModelResources.publishedBytes(files.filter { isWeight($0.rfilename) }) else {
+            throw unavailable("Published file sizes could not be verified.")
+        }
+        let resources = ModelResources.mlx(config: config, download: download, weights: weights)
+        return Self(repository: model.id, revision: revision, files: files, architecture: spec.model_type, quantization: format, resources: resources)
         #else
         throw unavailable("On-device MLX chat requires an Apple silicon Mac with the MLX runtime.")
         #endif
@@ -115,6 +119,9 @@ nonisolated struct MLXModelFiles: Sendable {
 
     func download(progress: @Sendable (Int64, Int64) async -> Void) async throws -> URL {
         if installed { return directory }
+        if let available = ModelResources.freeDisk, bytes > available {
+            throw Self.unavailable("Free up disk space before downloading this version.")
+        }
         let manager = FileManager.default
         let parent = directory.deletingLastPathComponent()
         let staging = parent.appending(path: UUID().uuidString)

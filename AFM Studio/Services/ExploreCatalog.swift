@@ -40,7 +40,7 @@ nonisolated struct HubModel: Decodable, Sendable {
 nonisolated struct ExploreVersion: Identifiable, Sendable {
     let model: HubModel
     let sourceID: String?
-    let bytes: Int64?
+    let resources: ModelResources?
     let limitation: String?
     let task: String
     var mlxFiles: MLXModelFiles? = nil
@@ -90,13 +90,18 @@ nonisolated struct ExploreCatalog: Sendable {
     var supportsCoreAI: Bool
 
     private struct Manifest: Decodable {
-        struct Assets: Decodable { let main: String? }
-        struct Language: Decodable { let tokenizer: String? }
+
+        struct Language: Decodable {
+            let tokenizer: String?
+            let max_context_length: Int?
+            let embedded_tokenizer: Bool?
+        }
         struct Source: Decodable { let hf_model_id: String? }
         let source: Source?
         let kind: String?
         let language: Language?
-        let assets: Assets?
+        let assets: [String: String]?
+        let auxiliary_assets: [String: String]?
     }
 
     enum CatalogError: LocalizedError {
@@ -246,7 +251,7 @@ nonisolated struct ExploreCatalog: Sendable {
                     reason = "The repository lists a catalog format, but its files do not confirm a supported language model bundle for this device."
                 }
                 let role = decision ? "decision-model" : (coding ? "coding" : model.pipeline_tag ?? "unknown")
-                discovery.append(.init(model: model, sourceID: nil, bytes: nil, limitation: reason, task: role))
+                discovery.append(.init(model: model, sourceID: nil, resources: nil, limitation: reason, task: role))
             }
         }
         var versions = [ExploreVersion]()
@@ -259,10 +264,10 @@ nonisolated struct ExploreCatalog: Sendable {
                 for await (model, item) in group {
                     let reason: String
                     switch item {
-                    case .version(let version): versions.append(version); continue
-                    case .large:
-                        result.oversizedCount += 1
-                        reason = "The published files exceed this device’s estimated model memory budget."
+                    case .version(let version):
+                        if version.limitation == nil { versions.append(version) }
+                        else { result.oversizedCount += 1; discovery.append(version) }
+                        continue
                     case .limited(let message):
                         reason = message
                     case .unknown:
@@ -272,7 +277,7 @@ nonisolated struct ExploreCatalog: Sendable {
                         result.incomplete = true
                         reason = "The version’s compatibility information could not be loaded."
                     }
-                    discovery.append(.init(model: model, sourceID: nil, bytes: nil, limitation: reason, task: model.pipeline_tag ?? "unknown"))
+                    discovery.append(.init(model: model, sourceID: nil, resources: nil, limitation: reason, task: model.pipeline_tag ?? "unknown"))
                 }
             }
         }
@@ -290,13 +295,13 @@ nonisolated struct ExploreCatalog: Sendable {
         }.sorted { $0.newest == $1.newest ? $0.id < $1.id : $0.newest > $1.newest }
     }
 
-    private enum Inspection { case version(ExploreVersion), limited(String), large, unknown, failed }
+    private enum Inspection { case version(ExploreVersion), limited(String), unknown, failed }
 
     private func inspect(_ model: HubModel) async -> Inspection {
         if model.coreBundleManifest == nil && model.tags?.contains("mlx") == true {
             do {
-                let plan = try await MLXModelFiles.inspect(model, memory: memory)
-                return .version(.init(model: model, sourceID: nil, bytes: plan.bytes, limitation: nil, task: "text-generation", mlxFiles: plan))
+                let plan = try await MLXModelFiles.inspect(model)
+                return .version(.init(model: model, sourceID: nil, resources: plan.resources, limitation: plan.resources.fits(memory: memory) ? nil : "This version exceeds this Mac’s memory budget.", task: "text-generation", mlxFiles: plan))
             } catch { return .limited(error.localizedDescription) }
         }
         guard let path = model.coreBundleManifest, let revision = model.sha else { return .unknown }
@@ -305,24 +310,27 @@ nonisolated struct ExploreCatalog: Sendable {
             let (data, _) = try await fetch(url)
             guard let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
                   ["llm", "vlm"].contains(manifest.kind), manifest.language?.tokenizer != nil,
-                  let main = manifest.assets?.main else { return .unknown }
+                  let main = manifest.assets?["main"] else { return .unknown }
             let prefix = String(path.dropLast("metadata.json".count))
             let graph = prefix + main + "/main.mlirb"
             guard model.siblings?.contains(where: { $0.rfilename == graph }) == true else { return .unknown }
             let urlInfo = host.appending(path: "api/models").appending(path: model.id).appending(path: "revision").appending(path: revision)
                 .appending(queryItems: [.init(name: "blobs", value: "true")])
             let (info, _) = try await fetch(urlInfo)
-            let files = try Self.decode(HubModel.self, info).siblings?.filter { $0.rfilename.hasPrefix(prefix) } ?? []
-            guard !files.isEmpty, files.allSatisfy({ ($0.size ?? -1) >= 0 }) else { return .unknown }
-            let bytes = files.compactMap(\.size).reduce(0, +)
-            guard bytes > 0 else { return .unknown }
-            // Reserve half of physical memory for the OS, context and runtime buffers.
-            guard bytes <= memory / 2 else { return .large }
+            let assets = Array((manifest.assets ?? [:]).values) + Array((manifest.auxiliary_assets ?? [:]).values) + ["tokenizer"]
+            let files = try Self.decode(HubModel.self, info).siblings?.filter { file in
+                file.rfilename == path || assets.contains { asset in
+                    file.rfilename == prefix + asset || file.rfilename.hasPrefix(prefix + asset + "/")
+                }
+            } ?? []
+            guard let bytes = ModelResources.publishedBytes(files) else { return .unknown }
+            let resources = ModelResources(download: bytes, weights: nil, maximumContext: manifest.language?.max_context_length,
+                cache: nil, externalTokenizer: manifest.language?.embedded_tokenizer == false)
             let source = manifest.source?.hf_model_id.flatMap { id in
                 id.range(of: #"^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$"#, options: .regularExpression) == nil ? nil : id
             }
             let family = model.baseModels?.relation == "finetune" || model.baseModels?.relation == "adapter" ? nil : source
-            return .version(ExploreVersion(model: model, sourceID: family, bytes: bytes, limitation: nil, task: model.pipeline_tag ?? (manifest.kind == "vlm" ? "image-text-to-text" : "text-generation")))
+            return .version(ExploreVersion(model: model, sourceID: family, resources: resources, limitation: resources.fits(memory: memory) ? nil : "The compiled files exceed this Mac’s memory budget.", task: model.pipeline_tag ?? (manifest.kind == "vlm" ? "image-text-to-text" : "text-generation")))
         } catch CatalogError.request(404) { return .unknown } catch { return .failed }
     }
 

@@ -10,7 +10,7 @@
 
 AFM Studio is an open-source Mac and iOS app for trying, comparing, and benchmarking language models through Apple's Foundation Models framework.
 
-The project is built for the OS 27 / Xcode 27 beta cycle. It focuses on the Apple Foundation Models path first: system models, Private Cloud Compute, and Core AI model bundles loaded through the Foundation Models provider support. On Apple silicon Macs, Explore Models also supports downloading compatible MLX text models and opening them in Chat. Each version is checked against the installed architecture registry, tokenizer files, chat template, and a weight budget of half the Mac’s physical memory.
+The project is built for the OS 27 / Xcode 27 beta cycle. It focuses on the Apple Foundation Models path first: system models, Private Cloud Compute, and Core AI model bundles loaded through the Foundation Models provider support. On Apple silicon Macs, Explore Models also supports downloading compatible MLX text models and opening them in Chat. Each version is checked against the installed architecture registry, tokenizer files, chat template, and a budget of half the Mac’s unified memory. For supported dense attention models the budget includes weights, a 16-bit attention cache for a single text chat of up to 4,096 tokens, and a runtime allowance of 1 GiB or 25% of weight size, whichever is larger. For other layouts, Explore reports an unknown RAM estimate and screens the published file size. These are planning figures. Power and throughput require workload-specific measurement.
 
 ## What It Does
 

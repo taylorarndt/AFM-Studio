@@ -37,11 +37,13 @@ struct ExploreModelsView: View {
                         Text("Versions").font(.title2).accessibilityAddTraits(.isHeader).accessibilityHeading(.h2)
                         ForEach(selected.versions) { version in
                             Text(version.id).font(.headline).accessibilityAddTraits(.isHeader).accessibilityHeading(.h3)
-                            if let size = version.bytes {
-                                Text("\(version.mlxFiles == nil ? "Core AI" : "MLX") · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) in published files")
-                                Text("The bundle has language model files and fits our memory estimate. Actual memory use depends on the prompt and the model.")
-                            } else if let limitation = version.limitation { Text(limitation) }
-                            if let files = version.mlxFiles { MLXChatButton(files: files, manager: downloadManager, openChat: openChat) }
+                            if let resources = version.resources {
+                                ModelResourceDetails(resources: resources, version: version)
+                            }
+                            if let limitation = version.limitation { Text(limitation) }
+                            if version.limitation == nil, let files = version.mlxFiles {
+                                MLXChatButton(files: files, manager: downloadManager, openChat: openChat)
+                            }
                             if let date = version.model.createdAt {
                                 Text("Published \(date.formatted(date: .abbreviated, time: .shortened))")
                             }
@@ -161,7 +163,8 @@ struct ExploreModelsView: View {
                     Button { selected = entry } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(entry.title).font(.headline)
-                            Text(verbatim: publisher(version)).font(.footnote)
+                            Text(verbatim: entry.id == version.id ? publisher(version) : version.id).font(.footnote)
+                            if let resources = version.resources { Text(resources.summary).font(.footnote) }
                             if !compatibleOnly, let limitation = version.limitation {
                                 Text(limitation).font(.footnote)
                             }
@@ -176,6 +179,7 @@ struct ExploreModelsView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: entry.title))
+                    .accessibilityValue(Text(verbatim: [entry.id == version.id ? nil : "Version " + version.id, version.resources?.summary, version.limitation].compactMap { $0 }.joined(separator: " ")))
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityHeading(.h3)
                     .accessibilityHint("Shows model details")
@@ -264,6 +268,36 @@ private struct MLXChatButton: View {
                 Task { await manager.installMLX(files, completion: openChat) }
             }.buttonStyle(.borderedProminent)
             if case .failed(let message) = status { Text(message) }
+        }
+    }
+}
+
+private struct ModelResourceDetails: View {
+    let resources: ModelResources
+    let version: ExploreVersion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Download and storage").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("\(ModelResources.size(resources.download)) (\(resources.download.formatted()) bytes) in this version’s model files.")
+            if resources.externalTokenizer { Text("The runtime also needs a separate tokenizer. Its download size is unknown.") }
+            if version.mlxFiles?.installed == true { Text("Already downloaded on this Mac.") }
+            if let free = ModelResources.freeDisk {
+                Text("\(ModelResources.size(free)) available on the download volume.")
+                if version.mlxFiles?.installed != true && resources.download > free { Text("Free up space to store this version.") }
+            }
+            Text("Memory to run").font(.headline).accessibilityAddTraits(.isHeader)
+            if let estimate = resources.estimatedRAM, let context = resources.context, let cache = resources.cache, let allowance = resources.allowance {
+                Text("Allow about \(ModelResources.approximate(estimate)) RAM for one MLX text chat at \(context.formatted()) tokens, counting both prompt and reply.")
+                Text("This includes the published weights, \(ModelResources.size(cache)) for the 16-bit attention cache, and a planning allowance of \(ModelResources.size(allowance)) for runtime work. Longer chats or a different engine can use more.")
+            } else {
+                Text("RAM estimate unavailable for this version. The compatibility filter checks its published file size against the memory budget. Runtime buffers and the conversation can require more.")
+            }
+            if let weights = resources.weights { Text("Model weights: \(ModelResources.size(weights)).") }
+            Text("This Mac has \(ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory)) of memory shared by the CPU and GPU. AFM Studio budgets half for a model.")
+            if let maximum = resources.maximumContext { Text("Published context limit: \(maximum.formatted()) tokens.") }
+            Text(version.mlxFiles == nil ? "Requires a compatible Core AI runtime and the publisher’s compiled graphs." : "Requires an Apple silicon Mac with Metal for local MLX chat.")
+            Text("Speed and power draw depend on the workload. A reliable watts estimate requires measurement while the model runs.")
         }
     }
 }
