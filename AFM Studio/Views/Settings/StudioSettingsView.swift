@@ -8,6 +8,8 @@ struct StudioSettingsView: View {
     let downloadManager: ModelDownloadManager
 
     @AppStorage("exploreShowsGuidance") private var guided = true
+    @AppStorage("announceChatStatus") private var announceStatus = true
+    @AppStorage("announceChatReplies") private var announceReplies = true
     @State private var selectedTab: StudioSettingsTab = .general
 
     private var privateCloudDescriptor: ModelDescriptor? {
@@ -88,6 +90,8 @@ struct StudioSettingsView: View {
         Form {
             Section("Explore Models") {
                 Toggle("Show beginner guidance", isOn: $guided)
+                Toggle("Announce chat status with VoiceOver", isOn: $announceStatus)
+                Toggle("Announce completed replies with VoiceOver", isOn: $announceReplies)
             }
 
             Section("Status") {

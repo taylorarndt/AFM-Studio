@@ -15,6 +15,8 @@ struct ComposerView: View {
     let attachmentErrorMessage: String?
     let onAttachImages: ([URL]) -> Void
     let onRemoveAttachment: (ChatImageAttachment) -> Void
+    let onStop: () -> Void
+    let supportsImages: Bool
     let onSend: () -> Void
 
     @FocusState private var isComposerFocused: Bool
@@ -60,20 +62,22 @@ struct ComposerView: View {
             }
 
             HStack(alignment: .center, spacing: 8) {
-                Button {
-                    isShowingImageImporter = true
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(.secondary)
+                if supportsImages {
+                    Button {
+                        isShowingImageImporter = true
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Attach image")
+                    .accessibilityLabel("Add image to message")
                 }
-                .buttonStyle(.plain)
-                .help("Attach image")
-                .accessibilityLabel("Attach image")
 
                 ComposerInputTextView(
                     text: $draft,
-                    placeholder: "Message",
+                    placeholder: "Message AFM Studio",
                     accessibilityLabel: "Message",
                     accessibilityHint: "Type a prompt for the selected model",
                     onAttachImages: onAttachImages,
@@ -81,18 +85,18 @@ struct ComposerView: View {
                 )
                 .focused($isComposerFocused)
 
-                Button(action: submitIfPossible) {
-                    Image(systemName: "arrow.up.circle.fill")
+                Button(action: isSending ? onStop : submitIfPossible) {
+                    Image(systemName: isSending ? "stop.circle.fill" : "arrow.up.circle.fill")
                         .font(.system(size: 26))
-                        .foregroundStyle(sendButtonColor)
+                        .foregroundStyle(isSending ? Color.red : sendButtonColor)
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(canSubmit == false)
-                .help("Send message")
-                .accessibilityLabel("Send message")
-                .accessibilityHint("Sends the message to the selected model")
+                .disabled(!isSending && !canSubmit)
+                .help(isSending ? "Stop generating" : "Send message")
+                .accessibilityLabel(isSending ? "Stop generating" : "Send message")
+                .accessibilityHint(isSending ? "Stops this reply" : "Sends the message to the selected model")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

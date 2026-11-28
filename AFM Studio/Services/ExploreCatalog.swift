@@ -342,7 +342,8 @@ nonisolated struct ExploreCatalog: Sendable {
             try Task.checkCancellation()
             let (data, response) = try await fetch(url)
             let page = try Self.decode([HubModel].self, data)
-            rows += page.filter { cutoff == nil || ($0.createdAt ?? .distantPast) >= cutoff! }
+            if let cutoff { rows += page.filter { ($0.createdAt ?? .distantPast) >= cutoff } }
+            else { rows += page }
             count += 1
             guard let link = response.value(forHTTPHeaderField: "Link"),
                   let match = link.firstMatch(of: /<([^>]+)>; rel="next"/),

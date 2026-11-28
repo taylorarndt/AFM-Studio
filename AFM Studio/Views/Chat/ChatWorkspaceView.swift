@@ -10,6 +10,7 @@ struct ChatWorkspaceView: View {
     let downloadManager: ModelDownloadManager
     let chatStore: ChatStore
 
+    @State private var showConversations = true
     @State private var selectedConversationID: UUID?
 
     private var selectedConversation: ConversationRecord? {
@@ -24,24 +25,25 @@ struct ChatWorkspaceView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            StudioConversationListView(
-                conversations: conversations,
-                selectedConversationID: $selectedConversationID,
-                onNewConversation: createConversation,
-                onDelete: deleteConversation
-            )
-            .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
-        } detail: {
-            if let selectedConversation {
-                ChatTranscriptView(
-                    conversation: selectedConversation,
-                    registry: registry,
-                    chatStore: chatStore
-                )
-            } else {
-                EmptyChatView(onNewConversation: createConversation)
+        Group {
+            #if os(macOS)
+            HStack(spacing: 0) {
+                if showConversations {
+                    conversationList.frame(width: 224)
+                    Divider()
+                }
+                detail.frame(minWidth: 280, maxWidth: .infinity, maxHeight: .infinity)
             }
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button { showConversations.toggle() } label: {
+                        Label(showConversations ? "Hide conversations" : "Show conversations", systemImage: "list.bullet")
+                    }.help(showConversations ? "Hide conversations" : "Show conversations")
+                }
+            }
+            #else
+            NavigationSplitView { conversationList } detail: { detail }
+            #endif
         }
         .onAppear {
             registry.refresh(userModels: userModels, remoteRegistry: downloadManager.registry)
@@ -61,14 +63,29 @@ struct ChatWorkspaceView: View {
         }
     }
 
+    private var conversationList: some View {
+        StudioConversationListView(conversations: conversations, selectedConversationID: $selectedConversationID,
+            onNewConversation: createConversation, onDelete: deleteConversation)
+    }
+
+    @ViewBuilder private var detail: some View {
+            if let selectedConversation {
+                ChatTranscriptView(
+                    conversation: selectedConversation,
+                    registry: registry,
+                    chatStore: chatStore
+                )
+            } else {
+                EmptyChatView(onNewConversation: createConversation)
+            }
+    }
+
     private func createConversation() {
         registry.refresh(userModels: userModels, remoteRegistry: downloadManager.registry)
         let selectedModelID = ModelSelectionPolicy
             .preferredModelID(currentModelID: BuiltInModelID.appleSystem, descriptors: registry.descriptors)
             ?? BuiltInModelID.appleSystem
         let conversation = ConversationRecord(selectedModelID: selectedModelID)
-        modelContext.insert(conversation)
-        try? modelContext.save()
         selectedConversationID = conversation.id
         chatStore.activeConversation = conversation
     }

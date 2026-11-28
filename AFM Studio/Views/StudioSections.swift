@@ -6,6 +6,19 @@ enum StudioSection: String, CaseIterable {
     #if !os(macOS)
     case settings = "Settings"
     #endif
+
+    var symbol: String {
+        switch self {
+        case .explore: "magnifyingglass"
+        case .downloads: "arrow.down.circle"
+        case .chat: "bubble.left.and.text.bubble.right"
+        case .compare: "rectangle.2.swap"
+        case .benchmarks: "speedometer"
+        #if !os(macOS)
+        case .settings: "gearshape"
+        #endif
+        }
+    }
 }
 
 #if os(macOS)

@@ -28,7 +28,7 @@ nonisolated struct MLXModelFiles: Sendable {
         }
         let tags = Set(model.tags ?? [])
         let textTasks = ["text-generation", "conversational"]
-        guard (model.pipeline_tag == nil || textTasks.contains(model.pipeline_tag!)),
+        guard (model.pipeline_tag.map(textTasks.contains) ?? true),
               tags.isDisjoint(with: ["adapter", "lora", "embeddings", "embedding", "decision", "decision-model"]) else {
             throw unavailable("This version needs a different runtime for its published task.")
         }
@@ -64,6 +64,15 @@ nonisolated struct MLXModelFiles: Sendable {
                 throw unavailable("This MLX quantization has not been qualified for text chat.")
             }
             format = "mlx-q\(bits)g\(group)"
+        }
+        let shards = names.filter { isWeight($0) && $0 != "model.safetensors" }
+        if !shards.isEmpty {
+            let parts = shards.map { $0.dropLast(".safetensors".count).split(separator: "-") }
+            guard !names.contains("model.safetensors"), names.contains("model.safetensors.index.json"),
+                  parts.allSatisfy({ $0.count == 4 && Int($0[3]) == shards.count }),
+                  Set(parts.compactMap { Int($0[1]) }) == Set(1...shards.count) else {
+                throw unavailable("The published model has an incomplete set of weight files.")
+            }
         }
         if !names.contains("chat_template.jinja") {
             struct TokenizerConfig: Decodable { let chat_template: String? }

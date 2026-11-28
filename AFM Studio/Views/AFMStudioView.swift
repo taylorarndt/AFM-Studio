@@ -4,6 +4,11 @@ import SwiftUI
 struct AFMStudioView: View {
     @Environment(\.modelContext) private var context
     @State private var tab = StudioSection.explore
+    @State private var task: ExploreTask?
+    @State private var query = ""
+    @State private var metadataTag: String?
+    @State private var pageCount = 1
+    @State private var selected: ExploreEntry?
     let registry: ModelRegistry
     let downloadManager: ModelDownloadManager
     let chatStore: ChatStore
@@ -13,32 +18,29 @@ struct AFMStudioView: View {
     @State private var overview = false
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab("Explore", systemImage: "magnifyingglass", value: StudioSection.explore) {
-                if (completed || fromOverview) && !overview {
-                    ExploreModelsView(fromOverview: fromOverview, downloadManager: downloadManager, openChat: openChat)
+        Group {
+            #if os(macOS)
+            HStack(spacing: 0) {
+                List(selection: Binding<StudioSection?>(get: { tab }, set: { if let section = $0 { tab = section } })) {
+                    ForEach(StudioSection.allCases, id: \.self) { section in
+                        Label(section.rawValue, systemImage: section.symbol).tag(section)
+                    }
                 }
+                .listStyle(.sidebar)
+                .accessibilityLabel("Sections")
+                .frame(width: 172)
+                Divider()
+                destination(tab).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Tab("Downloads", systemImage: "arrow.down.circle", value: StudioSection.downloads) {
-                StudioDownloadsView(manager: downloadManager)
-            }
-            Tab("Chat", systemImage: "bubble.left.and.text.bubble.right", value: StudioSection.chat) {
-                ChatWorkspaceView(registry: registry, downloadManager: downloadManager, chatStore: chatStore)
-            }
-            TabSection("Tools") {
-                Tab("Compare", systemImage: "rectangle.2.swap", value: StudioSection.compare) { CompareView(registry: registry) }
-                Tab("Benchmarks", systemImage: "speedometer", value: StudioSection.benchmarks) { BenchmarkView(registry: registry) }
-            }
-            #if !os(macOS)
-            Tab("Settings", systemImage: "gearshape", value: StudioSection.settings) {
-                StudioSettingsView(registry: registry, downloadManager: downloadManager)
+            .focusedSceneValue(\.studioSection, $tab)
+            #else
+            TabView(selection: $tab) {
+                ForEach(StudioSection.allCases, id: \.self) { section in
+                    destination(section).tabItem { Label(section.rawValue, systemImage: section.symbol) }.tag(section)
+                }
             }
             #endif
         }
-        #if os(macOS)
-        .tabViewStyle(.sidebarAdaptable)
-        .focusedSceneValue(\.studioSection, $tab)
-        #endif
         .onAppear { overview = !completed }
         .sheet(isPresented: $overview) {
             StudioOverview {
@@ -65,6 +67,23 @@ struct AFMStudioView: View {
         #endif
     }
 
+    @ViewBuilder private func destination(_ section: StudioSection) -> some View {
+        switch section {
+        case .explore:
+            if (completed || fromOverview) && !overview {
+                ExploreModelsView(fromOverview: fromOverview, downloadManager: downloadManager, openChat: openChat,
+                    task: $task, query: $query, metadataTag: $metadataTag, pageCount: $pageCount, selected: $selected)
+            }
+        case .downloads: StudioDownloadsView(manager: downloadManager)
+        case .chat: ChatWorkspaceView(registry: registry, downloadManager: downloadManager, chatStore: chatStore)
+        case .compare: CompareView(registry: registry)
+        case .benchmarks: BenchmarkView(registry: registry)
+        #if !os(macOS)
+        case .settings: StudioSettingsView(registry: registry, downloadManager: downloadManager)
+        #endif
+        }
+    }
+
     private func openChat(_ files: MLXModelFiles) throws {
         let id = files.installID
         var records = try context.fetch(FetchDescriptor<UserModelRecord>())
@@ -75,7 +94,6 @@ struct AFMStudioView: View {
             records.append(record)
         }
         let conversation = ConversationRecord(selectedModelID: id)
-        context.insert(conversation)
         try context.save()
         registry.refresh(userModels: records, remoteRegistry: downloadManager.registry)
         chatStore.activeConversation = conversation

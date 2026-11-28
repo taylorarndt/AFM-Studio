@@ -7,8 +7,22 @@ import SwiftData
 @Observable
 final class ChatStore {
     var activeConversation: ConversationRecord?
+    var drafts: [UUID: String] = [:]
+    var attachmentsByConversation: [UUID: [ChatImageAttachment]] = [:]
     var isGenerating = false
     var errorMessage: String?
+
+    private var generation: Task<Void, Never>?
+
+    func start(_ prompt: String, attachments: [ChatImageAttachment], in context: ModelContext) {
+        guard generation == nil else { return }
+        generation = Task {
+            await send(prompt, attachments: attachments, in: context)
+            generation = nil
+        }
+    }
+
+    func stop() { generation?.cancel() }
 
     private let registry: ModelRegistry
 
@@ -45,6 +59,7 @@ final class ChatStore {
             return
         }
 
+        if conversation.modelContext == nil { context.insert(conversation) }
         if conversation.messages.isEmpty {
             conversation.title = title(for: payload.userVisibleText)
         }
@@ -68,20 +83,24 @@ final class ChatStore {
         do {
             if descriptor.lane == .mlx, let path = descriptor.resourcePath, let variant = descriptor.variant,
                let reply = await TensorFoldChat.reply(path: path, variant: variant, prompt: payload.modelPromptText) {
+                try Task.checkCancellation()
                 let parsed = ModelOutputParser.parse(reply)
                 assistantMessage.rawContent = parsed.rawText
                 assistantMessage.thinkingContent = parsed.thinkingText
                 assistantMessage.content = parsed.displayText
             } else {
+                try Task.checkCancellation()
                 let session = try await SessionFactory.makeSession(for: descriptor)
                 let stream = responseStream(for: payload, session: session)
                 for try await snapshot in stream {
+                    try Task.checkCancellation()
                     let parsedOutput = ModelOutputParser.parse(snapshot.content)
                     assistantMessage.rawContent = parsedOutput.rawText
                     assistantMessage.thinkingContent = parsedOutput.thinkingText
                     assistantMessage.content = parsedOutput.displayText
                 }
             }
+            try Task.checkCancellation()
             if assistantMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                assistantMessage.rawContent?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
                 assistantMessage.content = "No final response."
@@ -89,6 +108,10 @@ final class ChatStore {
             let completedAt = Date()
             run.completedAt = completedAt
             run.duration = completedAt.timeIntervalSince(startedAt)
+        } catch where Task.isCancelled {
+            if assistantMessage.content.isEmpty { assistantMessage.content = "Response stopped." }
+            run.completedAt = .now
+            run.duration = Date.now.timeIntervalSince(startedAt)
         } catch {
             assistantMessage.content = "Generation failed."
             assistantMessage.rawContent = nil

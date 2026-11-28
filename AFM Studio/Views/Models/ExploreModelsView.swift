@@ -11,14 +11,14 @@ struct ExploreModelsView: View {
     private let compatibleLabel = "Compatible with my device"
     #endif
     @State private var taxonomy = ExploreTask.bundled
-    @State private var task: ExploreTask?
-    @State private var query = ""
-    @State private var metadataTag: String?
+    @Binding var task: ExploreTask?
+    @Binding var query: String
+    @Binding var metadataTag: String?
     @State private var results: ExploreResults?
     @State private var errorMessage: String?
-    @State private var pageCount = 1
+    @Binding var pageCount: Int
     @State private var retry = 0
-    @State private var selected: ExploreEntry?
+    @Binding var selected: ExploreEntry?
     @State private var loading = true
     @AppStorage("exploreShowsGuidance") private var guided = true
     private enum Focus { case title, newest }
@@ -105,13 +105,6 @@ struct ExploreModelsView: View {
                             }
                             if home { browseTasks }
                             if !loading, errorMessage == nil, let results {
-                                if home {
-                                    let older = visible.filter { $0.newest < Date.now.addingTimeInterval(-86400) }
-                                    if !older.isEmpty {
-                                        Text(compatibleOnly ? "More models for this device" : "More models").font(.title2).accessibilityAddTraits(.isHeader).accessibilityHeading(.h2)
-                                        rows(older, empty: "")
-                                    }
-                                }
                                 if !home && results.hasMore { Button("Load older results") { pageCount += 1 } }
                                 if results.incomplete {
                                     Text("Some catalog information could not be checked.")

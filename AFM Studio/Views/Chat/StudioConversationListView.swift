@@ -6,6 +6,7 @@ struct StudioConversationListView: View {
     let onNewConversation: () -> Void
     let onDelete: (ConversationRecord) -> Void
 
+    @State private var pendingDelete = [ConversationRecord]()
     @State private var searchText = ""
 
     private var uniqueConversations: [ConversationRecord] {
@@ -33,6 +34,10 @@ struct StudioConversationListView: View {
                 conversationsList
             }
         }
+        .confirmationDialog("Delete conversation?", isPresented: Binding(get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } })) {
+            Button("Delete", role: .destructive) { pendingDelete.forEach(onDelete); pendingDelete = [] }
+            Button("Cancel", role: .cancel) { pendingDelete = [] }
+        } message: { Text(pendingDelete.map(\.title).joined(separator: ", ")) }
         .navigationTitle("Conversations")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -51,7 +56,13 @@ struct StudioConversationListView: View {
             conversationRows
         }
         .listStyle(.sidebar)
+        #if os(macOS)
+        .safeAreaInset(edge: .top) {
+            TextField("Search conversations", text: $searchText).textFieldStyle(.roundedBorder).padding(8)
+        }
+        #else
         .searchable(text: $searchText, prompt: "Search conversations")
+        #endif
         .scrollContentBackground(.hidden)
         .overlay {
             if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
@@ -72,7 +83,7 @@ struct StudioConversationListView: View {
             .contentShape(Rectangle())
             .contextMenu {
                 Button(role: .destructive) {
-                    onDelete(conversation)
+                    pendingDelete = [conversation]
                 } label: {
                     Label("Delete Conversation", systemImage: "trash")
                 }
@@ -97,11 +108,10 @@ struct StudioConversationListView: View {
     }
 
     private func deleteFilteredConversations(offsets: IndexSet) {
-        offsets
+        pendingDelete = offsets
             .compactMap { index in
                 index < filteredConversations.count ? filteredConversations[index] : nil
             }
-            .forEach(onDelete)
     }
 
     private var noSearchResultsView: some View {
