@@ -682,6 +682,7 @@ private struct AddModelSheet: View {
 
     private var statusText: String {
         switch lane {
+        case .mlx: return "Download MLX text models in Explore Models."
         case .coreAI:
             guard CoreAILanguageModelSupport.isCompiledIn else {
                 return CoreAILanguageModelSupport.statusLine

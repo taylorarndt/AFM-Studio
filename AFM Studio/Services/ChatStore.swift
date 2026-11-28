@@ -34,7 +34,7 @@ final class ChatStore {
         }
 
         let conversation = ensureConversation(in: context)
-        let descriptor = registry.descriptor(for: conversation.selectedModelID) ?? registry.descriptors.first
+        let descriptor = registry.descriptor(for: conversation.selectedModelID)
         guard let descriptor else {
             errorMessage = "No model is available."
             return
@@ -66,13 +66,21 @@ final class ChatStore {
         assistantMessage.runs.append(run)
 
         do {
-            let session = try await SessionFactory.makeSession(for: descriptor)
-            let stream = responseStream(for: payload, session: session)
-            for try await snapshot in stream {
-                let parsedOutput = ModelOutputParser.parse(snapshot.content)
-                assistantMessage.rawContent = parsedOutput.rawText
-                assistantMessage.thinkingContent = parsedOutput.thinkingText
-                assistantMessage.content = parsedOutput.displayText
+            if descriptor.lane == .mlx, let path = descriptor.resourcePath, let variant = descriptor.variant,
+               let reply = await TensorFoldChat.reply(path: path, variant: variant, prompt: payload.modelPromptText) {
+                let parsed = ModelOutputParser.parse(reply)
+                assistantMessage.rawContent = parsed.rawText
+                assistantMessage.thinkingContent = parsed.thinkingText
+                assistantMessage.content = parsed.displayText
+            } else {
+                let session = try await SessionFactory.makeSession(for: descriptor)
+                let stream = responseStream(for: payload, session: session)
+                for try await snapshot in stream {
+                    let parsedOutput = ModelOutputParser.parse(snapshot.content)
+                    assistantMessage.rawContent = parsedOutput.rawText
+                    assistantMessage.thinkingContent = parsedOutput.thinkingText
+                    assistantMessage.content = parsedOutput.displayText
+                }
             }
             if assistantMessage.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                assistantMessage.rawContent?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {

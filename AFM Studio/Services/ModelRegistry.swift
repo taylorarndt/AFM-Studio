@@ -200,6 +200,10 @@ final class ModelRegistry {
         let availability: ModelAvailabilityState
         let statusLine: String
         switch lane {
+        case .mlx:
+            let present = record.resourcePath.map { FileManager.default.fileExists(atPath: $0 + "/config.json") } ?? false
+            availability = present ? .available : .requiresSetup
+            statusLine = present ? "Downloaded for local text chat" : "Download this version from Explore Models."
         case .server:
             availability = .requiresSetup
             statusLine = "Waiting for AFM provider configuration"

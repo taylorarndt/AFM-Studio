@@ -17,6 +17,9 @@ enum SessionFactoryError: LocalizedError {
 
 enum SessionFactory {
     static func makeSession(for descriptor: ModelDescriptor) async throws -> LanguageModelSession {
+        if descriptor.lane == .mlx {
+            return try MLXTextRuntime.session(for: descriptor)
+        }
         if descriptor.lane == .coreAI {
             return try await CoreAILanguageModelSupport.makeSession(for: descriptor)
         }

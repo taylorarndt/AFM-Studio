@@ -43,6 +43,7 @@ nonisolated struct ExploreVersion: Identifiable, Sendable {
     let bytes: Int64?
     let limitation: String?
     let task: String
+    var mlxFiles: MLXModelFiles? = nil
     var id: String { model.id }
     var description: String {
         let tags = Set(model.tags ?? [])
@@ -77,7 +78,6 @@ nonisolated struct ExploreEntry: Identifiable, Sendable {
 nonisolated struct ExploreResults: Sendable {
     var entries: [ExploreEntry] = []
     var allEntries: [ExploreEntry] = []
-    var mlxCount = 0
     var otherCount = 0
     var oversizedCount = 0
     var incomplete = false
@@ -153,7 +153,11 @@ nonisolated struct ExploreCatalog: Sendable {
                 queries = ["decision-model", "decision", "base_model:LiquidAI/d1-2B", "base_model:LiquidAI/d1-Omni-2B"].map { [.init(name: "filter", value: $0)] }
                 queries.append([.init(name: "author", value: "LiquidAI"), .init(name: "search", value: "d1")])
             } else if task == "coding" {
-                queries = ["code-generation", "coding", "code", "programming"].map { [.init(name: "filter", value: $0)] }
+                queries = ["code-generation", "coding", "code", "programming"].flatMap { tag in
+                    ["mlx", "coreai", "core-ai"].map { format in
+                        [URLQueryItem(name: "filter", value: tag), .init(name: "filter", value: format)]
+                    }
+                }
                 queries += ["coreai", "mlx"].map { [.init(name: "filter", value: $0), .init(name: "search", value: "coder")] }
             }
             else { for i in queries.indices { queries[i].append(.init(name: "pipeline_tag", value: task)) } }
@@ -163,6 +167,9 @@ nonisolated struct ExploreCatalog: Sendable {
             let exact = URLQueryItem(name: "filter", value: term.name)
             queries.append([exact])
             queries += ["mlx", "coreai", "core-ai"].map { [exact, .init(name: "filter", value: $0)] }
+        }
+        if let repo = term.repository {
+            queries = [[.init(name: "filter", value: "base_model:" + repo)]]
         }
         var successful = 0
         var lastError: Error = CatalogError.request(503)
@@ -186,7 +193,7 @@ nonisolated struct ExploreCatalog: Sendable {
             }
         }
         try Task.checkCancellation()
-        guard successful > 0 else { throw lastError }
+        guard successful > 0 || term.repository != nil else { throw lastError }
         var candidates = [HubModel]()
         if let repo = term.repository {
             let url = host.appending(path: "api/models").appending(path: repo)
@@ -202,7 +209,7 @@ nonisolated struct ExploreCatalog: Sendable {
             let tags = Set(model.tags ?? [])
             let decision = tags.contains("decision-model") || tags.contains("decision")
                 || decisionSources.contains(model.familyID.lowercased())
-            let coding = !tags.isDisjoint(with: ["coding", "code-generation", "code", "programming"])
+            let coding = model.id.lowercased().contains("coder") || !tags.isDisjoint(with: ["coding", "code-generation", "code", "programming"])
                 || model.familyID.lowercased().contains("coder")
             if !tagFilters.isEmpty {
                 guard tagFilters.contains(where: { wanted in
@@ -227,14 +234,11 @@ nonisolated struct ExploreCatalog: Sendable {
             #else
             let platformMismatch = model.id.lowercased().hasSuffix("-macos") && !tags.contains("ios")
             #endif
-            if !decision && supportsCoreAI && !platformMismatch && model.coreBundleManifest != nil {
+            if !decision && !platformMismatch && ((supportsCoreAI && model.coreBundleManifest != nil) || mlx) {
                 candidates.append(model)
             } else {
                 let reason: String
-                if mlx {
-                    result.mlxCount += 1
-                    reason = "This MLX version requires a runtime that AFM Studio does not include."
-                } else if decision {
+                if decision {
                     reason = "AFM Studio has no verified runtime for this decision model."
                 } else if platformMismatch {
                     reason = "The published version targets another platform."
@@ -247,9 +251,9 @@ nonisolated struct ExploreCatalog: Sendable {
         }
         var versions = [ExploreVersion]()
         // Keep metadata requests bounded even for popular search terms.
-        for start in stride(from: 0, to: candidates.count, by: 4) {
+        for start in stride(from: 0, to: candidates.count, by: 8) {
             try Task.checkCancellation()
-            let batch = candidates[start..<min(start + 4, candidates.count)]
+            let batch = candidates[start..<min(start + 8, candidates.count)]
             await withTaskGroup(of: (HubModel, Inspection).self) { group in
                 for model in batch { group.addTask { (model, await inspect(model)) } }
                 for await (model, item) in group {
@@ -259,6 +263,8 @@ nonisolated struct ExploreCatalog: Sendable {
                     case .large:
                         result.oversizedCount += 1
                         reason = "The published files exceed this device’s estimated model memory budget."
+                    case .limited(let message):
+                        reason = message
                     case .unknown:
                         result.otherCount += 1
                         reason = "The published bundle does not confirm compatibility with this runtime."
@@ -284,9 +290,15 @@ nonisolated struct ExploreCatalog: Sendable {
         }.sorted { $0.newest == $1.newest ? $0.id < $1.id : $0.newest > $1.newest }
     }
 
-    private enum Inspection { case version(ExploreVersion), large, unknown, failed }
+    private enum Inspection { case version(ExploreVersion), limited(String), large, unknown, failed }
 
     private func inspect(_ model: HubModel) async -> Inspection {
+        if model.coreBundleManifest == nil && model.tags?.contains("mlx") == true {
+            do {
+                let plan = try await MLXModelFiles.inspect(model, memory: memory)
+                return .version(.init(model: model, sourceID: nil, bytes: plan.bytes, limitation: nil, task: "text-generation", mlxFiles: plan))
+            } catch { return .limited(error.localizedDescription) }
+        }
         guard let path = model.coreBundleManifest, let revision = model.sha else { return .unknown }
         do {
             let url = host.appending(path: model.id).appending(path: "resolve").appending(path: revision).appending(path: path)
@@ -321,7 +333,7 @@ nonisolated struct ExploreCatalog: Sendable {
 
     private func pages(_ query: [URLQueryItem], cutoff: Date?, limit: Int) async throws -> Page {
         let fields = ["createdAt", "baseModels", "pipeline_tag", "siblings", "tags", "sha"]
-        let items = query + [URLQueryItem(name: "sort", value: "createdAt"), .init(name: "direction", value: "-1"), .init(name: "limit", value: "60")]
+        let items = query + [URLQueryItem(name: "sort", value: "createdAt"), .init(name: "direction", value: "-1"), .init(name: "limit", value: cutoff == nil ? "16" : "60")]
             + fields.map { URLQueryItem(name: "expand", value: $0) }
         var next: URL? = host.appending(path: "api/models").appending(queryItems: items)
         var rows = [HubModel]()
@@ -330,7 +342,7 @@ nonisolated struct ExploreCatalog: Sendable {
             try Task.checkCancellation()
             let (data, response) = try await fetch(url)
             let page = try Self.decode([HubModel].self, data)
-            rows += page
+            rows += page.filter { cutoff == nil || ($0.createdAt ?? .distantPast) >= cutoff! }
             count += 1
             guard let link = response.value(forHTTPHeaderField: "Link"),
                   let match = link.firstMatch(of: /<([^>]+)>; rel="next"/),

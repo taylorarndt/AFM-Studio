@@ -140,6 +140,21 @@ final class ModelDownloadManager {
         downloadStatuses[model.id] = .idle
     }
 
+    func installMLX(_ files: MLXModelFiles, completion: (MLXModelFiles) throws -> Void) async {
+        let id = files.installID
+        guard !status(for: id).isActive else { return }
+        downloadStatuses[id] = .downloading(progress: 0, downloadedBytes: 0, totalBytes: files.bytes)
+        do {
+            _ = try await files.download { bytes, total in
+                await MainActor.run {
+                    self.downloadStatuses[id] = .downloading(progress: Double(bytes) / Double(total), downloadedBytes: bytes, totalBytes: total)
+                }
+            }
+            try completion(files)
+            downloadStatuses[id] = .installed
+        } catch { downloadStatuses[id] = .failed(error.localizedDescription) }
+    }
+
     func download(_ model: RemoteModel) async {
         guard status(for: model.id).isActive == false else {
             return

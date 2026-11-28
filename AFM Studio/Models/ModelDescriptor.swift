@@ -4,6 +4,7 @@ enum ModelLane: String, Codable, CaseIterable, Identifiable, Sendable {
     case appleSystem
     case privateCloud
     case coreAI
+    case mlx
     case server
 
     var id: String { rawValue }
@@ -14,6 +15,7 @@ enum ModelLane: String, Codable, CaseIterable, Identifiable, Sendable {
             "Apple"
         case .privateCloud:
             "Apple Cloud"
+        case .mlx: "MLX"
         case .coreAI:
             "Core AI"
         case .server:
@@ -27,6 +29,7 @@ enum ModelLane: String, Codable, CaseIterable, Identifiable, Sendable {
             "apple.logo"
         case .privateCloud:
             "icloud"
+        case .mlx: "memorychip"
         case .coreAI:
             "cpu"
         case .server:

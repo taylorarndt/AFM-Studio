@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ExploreModelsView: View {
     let fromOverview: Bool
+    let downloadManager: ModelDownloadManager
+    let openChat: (MLXModelFiles) throws -> Void
     @AppStorage("exploreCompatibleOnly") private var compatibleOnly = true
     #if os(macOS)
     private let compatibleLabel = "Compatible with my Mac"
@@ -36,9 +38,10 @@ struct ExploreModelsView: View {
                         ForEach(selected.versions) { version in
                             Text(version.id).font(.headline).accessibilityAddTraits(.isHeader).accessibilityHeading(.h3)
                             if let size = version.bytes {
-                                Text("Core AI · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) in published files")
+                                Text("\(version.mlxFiles == nil ? "Core AI" : "MLX") · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) in published files")
                                 Text("The bundle has language model files and fits our memory estimate. Actual memory use depends on the prompt and the model.")
                             } else if let limitation = version.limitation { Text(limitation) }
+                            if let files = version.mlxFiles { MLXChatButton(files: files, manager: downloadManager, openChat: openChat) }
                             if let date = version.model.createdAt {
                                 Text("Published \(date.formatted(date: .abbreviated, time: .shortened))")
                             }
@@ -53,7 +56,7 @@ struct ExploreModelsView: View {
                             Link("View \(version.id) on Hugging Face", destination: URL(string: "https://huggingface.co")!.appending(path: version.id))
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding()
+                    .padding(20).frame(maxWidth: 920, alignment: .leading).frame(maxWidth: .infinity)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 12) {
@@ -97,7 +100,7 @@ struct ExploreModelsView: View {
                                     let recent = visible.filter { $0.newest >= cutoff && $0.newest <= .now }
                                     rows(recent, empty: compatibleOnly ? "No new versions matched this device in the last 24 hours." : "No new models were found in the last 24 hours.")
                                 } else {
-                                    rows(visible, empty: compatibleOnly ? "No matching version could be verified for this device. Choose All models to browse other versions." : "No models matched.")
+                                    rows(visible, empty: results?.hasMore == true ? "No matching models on this page. Load older results to keep looking." : compatibleOnly ? "No matching version could be verified for this device. Choose All models to browse other versions." : "No models matched.")
                                 }
                             }
                             if home { browseTasks }
@@ -109,15 +112,6 @@ struct ExploreModelsView: View {
                                         rows(older, empty: "")
                                     }
                                 }
-                                if results.mlxCount > 0 {
-                                    Text("The catalog also found \(results.mlxCount) MLX repositories. This build can run Core AI language models. MLX requires another runtime.")
-                                }
-                                if results.oversizedCount > 0 {
-                                    Text("\(results.oversizedCount) versions exceeded the memory budget for this device.")
-                                }
-                                if results.otherCount > 0 && visible.isEmpty {
-                                    Text("Other results lacked the files or metadata needed to check compatibility.")
-                                }
                                 if !home && results.hasMore { Button("Load older results") { pageCount += 1 } }
                                 if results.incomplete {
                                     Text("Some catalog information could not be checked.")
@@ -126,7 +120,7 @@ struct ExploreModelsView: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                }.padding()
+                }.padding(20).frame(maxWidth: 920, alignment: .leading).frame(maxWidth: .infinity)
             }
         }
         .accessibilityDefaultFocus($focus, fromOverview && home && selected == nil ? .newest : .title)
@@ -162,24 +156,43 @@ struct ExploreModelsView: View {
 
     @ViewBuilder
     private func rows(_ entries: [ExploreEntry], empty: String) -> some View {
-        if entries.isEmpty { Text(empty) }
-        ForEach(entries) { entry in
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.title).font(.headline).accessibilityAddTraits(.isHeader).accessibilityHeading(.h3)
-                    Text(entry.id).foregroundStyle(.secondary)
-                    if !compatibleOnly {
-                        Text(entry.versions.contains { $0.limitation == nil } ? "A version matches this device’s memory estimate." : entry.versions[0].limitation ?? "Compatibility unknown.")
-                            .font(.callout)
+        if entries.isEmpty {
+            Text(empty)
+            if compatibleOnly && !(results?.allEntries.isEmpty ?? true) {
+                Button("Show all models") { compatibleOnly = false }
+            }
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 215), spacing: 12)], alignment: .leading, spacing: 12) {
+                ForEach(entries) { entry in
+                    let version = entry.versions[0]
+                    Button { selected = entry } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(entry.title).font(.headline)
+                            Text(verbatim: publisher(version)).font(.footnote)
+                            if !compatibleOnly, let limitation = version.limitation {
+                                Text(limitation).font(.footnote)
+                            }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
+                        .background(LinearGradient(colors: [Color(red: 0.20, green: 0.15, blue: 0.39), Color(red: 0.03, green: 0.32, blue: 0.36)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.22)))
+                        .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: entry.title))
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityHeading(.h3)
+                    .accessibilityHint("Shows model details")
                 }
-                Spacer()
-                Button("Details") { selected = entry }
-                    .accessibilityLabel("Open " + entry.title)
-                    .accessibilityInputLabels(["Open " + entry.title, "Details"])
-            }.padding(.vertical, 5)
-
+            }.padding(.bottom, 8)
         }
+    }
+
+    private func publisher(_ version: ExploreVersion) -> String {
+        version.id.components(separatedBy: "/").first ?? ""
     }
 
     private var browseTasks: some View {
@@ -240,5 +253,24 @@ struct ExploreModelsView: View {
         let task: ExploreTask?
         let metadataTag: String?
         let pages: Int
+    }
+}
+
+
+private struct MLXChatButton: View {
+    let files: MLXModelFiles
+    let manager: ModelDownloadManager
+    let openChat: (MLXModelFiles) throws -> Void
+
+    var body: some View {
+        let status = manager.status(for: files.installID)
+        if case .downloading(let progress, _, _) = status {
+            ProgressView("Downloading model", value: progress)
+        } else {
+            Button(files.installed ? "Open in Chat" : "Download and chat") {
+                Task { await manager.installMLX(files, completion: openChat) }
+            }.buttonStyle(.borderedProminent)
+            if case .failed(let message) = status { Text(message) }
+        }
     }
 }

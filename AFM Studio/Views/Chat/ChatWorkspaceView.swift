@@ -45,8 +45,10 @@ struct ChatWorkspaceView: View {
         }
         .onAppear {
             registry.refresh(userModels: userModels, remoteRegistry: downloadManager.registry)
+            selectedConversationID = chatStore.activeConversation?.id
             restoreSelectionIfNeeded()
         }
+        .onChange(of: chatStore.activeConversation?.id) { _, id in selectedConversationID = id }
         .onChange(of: userModels.count) { _, _ in
             registry.refresh(userModels: userModels, remoteRegistry: downloadManager.registry)
         }

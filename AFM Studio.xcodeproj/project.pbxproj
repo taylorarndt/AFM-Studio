@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		000000000000000230000000 /* CoreAILM in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000220000000 /* CoreAILM */; };
 		000000000000000250000000 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000240000000 /* ZIPFoundation */; };
+		000000000000000000000321 /* MLXLLM in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000311 /* MLXLLM */; };
+		000000000000000000000322 /* MLXFoundationModels in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000312 /* MLXFoundationModels */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -29,6 +31,8 @@
 			files = (
 				000000000000000230000000 /* CoreAILM in Frameworks */,
 				000000000000000250000000 /* ZIPFoundation in Frameworks */,
+				000000000000000000000322 /* MLXFoundationModels in Frameworks */,
+				000000000000000000000321 /* MLXLLM in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -68,6 +72,8 @@
 			);
 			name = "AFM Studio";
 			packageProductDependencies = (
+				000000000000000000000312 /* MLXFoundationModels */,
+				000000000000000000000311 /* MLXLLM */,
 				000000000000000220000000 /* CoreAILM */,
 				000000000000000240000000 /* ZIPFoundation */,
 			);
@@ -100,6 +106,7 @@
 			mainGroup = 000000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				000000000000000270000000 /* mlx-swift-lm */,
 				000000000000000210000000 /* XCRemoteSwiftPackageReference "coreai-models" */,
 				000000000000000260000000 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
 			);
@@ -376,6 +383,11 @@
 				minimumVersion = 0.9.19;
 			};
 		};
+		000000000000000270000000 /* mlx-swift-lm */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ml-explore/mlx-swift-lm.git";
+			requirement = { kind = exactVersion; version = 3.33.0; };
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -389,6 +401,8 @@
 			package = 000000000000000260000000 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
 			productName = ZIPFoundation;
 		};
+		000000000000000000000311 /* MLXLLM */ = {isa = XCSwiftPackageProductDependency; package = 000000000000000270000000 /* mlx-swift-lm */; productName = MLXLLM; };
+		000000000000000000000312 /* MLXFoundationModels */ = {isa = XCSwiftPackageProductDependency; package = 000000000000000270000000 /* mlx-swift-lm */; productName = MLXFoundationModels; };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 000000000000000000000000 /* Project object */;

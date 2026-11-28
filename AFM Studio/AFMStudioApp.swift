@@ -22,6 +22,9 @@ struct AFMStudioApp: App {
         .modelContainer(for: AFMStudioSchema.models)
 
         #if os(macOS)
+        .commands { StudioNavigationCommands() }
+        #endif
+        #if os(macOS)
         Settings {
             StudioSettingsView(registry: registry, downloadManager: downloadManager)
                 .frame(minWidth: 620, minHeight: 520)
