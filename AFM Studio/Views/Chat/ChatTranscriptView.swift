@@ -12,6 +12,7 @@ struct ChatTranscriptView: View {
     @AccessibilityFocusState private var replyFocus: UUID?
     @AppStorage("announceChatStatus") private var announceStatus = true
     @AppStorage("announceChatReplies") private var announceReplies = true
+    @State private var composerFocusRequest = 0
     @State private var showingModels = false
     @State private var atBottom = true
     private var draft: String {
@@ -51,6 +52,7 @@ struct ChatTranscriptView: View {
             Divider()
             ComposerView(
                 draft: Binding(get: { draft }, set: { draft = $0 }),
+                focusRequest: composerFocusRequest,
                 attachments: pendingAttachments,
                 isSending: chatStore.isGenerating,
                 canSend: canSend,
@@ -112,7 +114,12 @@ struct ChatTranscriptView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if messages.isEmpty {
-                        emptyTranscript
+                        if pendingAttachments.isEmpty && chatStore.errorMessage == nil {
+                            ChatSuggestionPanel(conversationID: conversation.id) { prompt in
+                                draft = prompt
+                                composerFocusRequest += 1
+                            }
+                        }
                     } else {
                         ForEach(messages) { message in
                             ChatMessageBubble(message: message, registry: registry, streaming: chatStore.isGenerating && message.id == messages.last?.id, replyFocus: $replyFocus)
@@ -142,21 +149,6 @@ struct ChatTranscriptView: View {
                 }
             }
         }
-    }
-
-    private var emptyTranscript: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Suggested prompts").font(.headline).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
-                ForEach(["Suggest a dinner idea", "Help me write a thank-you note"], id: \.self) { prompt in
-                    Button { draft = prompt } label: {
-                        Label(prompt, systemImage: "sparkles").font(.headline).foregroundStyle(.white)
-                            .padding(12).frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-                            .background(Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 16))
-                    }.buttonStyle(.plain).accessibilityHint("Places the prompt in your message")
-                }
-            }
-        }.padding(16)
     }
 
     private var unavailableReason: String? {

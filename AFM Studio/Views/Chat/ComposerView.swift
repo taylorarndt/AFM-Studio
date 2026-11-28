@@ -8,6 +8,7 @@ import UIKit
 
 struct ComposerView: View {
     @Binding var draft: String
+    let focusRequest: Int
     let attachments: [ChatImageAttachment]
     let isSending: Bool
     let canSend: Bool
@@ -19,6 +20,7 @@ struct ComposerView: View {
     let supportsImages: Bool
     let onSend: () -> Void
 
+    @AccessibilityFocusState private var accessibilityFocused: Bool
     @FocusState private var isComposerFocused: Bool
     @State private var isShowingImageImporter = false
     @State private var isDropTargeted = false
@@ -84,6 +86,11 @@ struct ComposerView: View {
                     onSubmit: submitIfPossible
                 )
                 .focused($isComposerFocused)
+                .accessibilityFocused($accessibilityFocused)
+                .onChange(of: focusRequest) {
+                    isComposerFocused = true
+                    accessibilityFocused = true
+                }
 
                 Button(action: isSending ? onStop : submitIfPossible) {
                     Image(systemName: isSending ? "stop.circle.fill" : "arrow.up.circle.fill")
